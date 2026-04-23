@@ -1,0 +1,708 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover" />
+<meta name="theme-color" content="#0b1220" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<meta name="apple-mobile-web-app-title" content="Diyet" />
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E🔥%3C/text%3E%3C/svg%3E" />
+<link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='20' fill='%230b1220'/%3E%3Ctext x='50' y='72' text-anchor='middle' font-size='60'%3E🔥%3C/text%3E%3C/svg%3E" />
+<title>Diyet Takip</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<style>
+  :root { color-scheme: dark; }
+  html, body { background: #0b1220; }
+  body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, system-ui, sans-serif; }
+  .card { background: #111a2e; border: 1px solid #1f2a44; border-radius: 16px; }
+  .chip { background: #1a2440; border: 1px solid #2a3a63; }
+  .btn-primary { background: linear-gradient(135deg, #f97316, #ef4444); }
+  .btn-primary:active { transform: scale(0.98); }
+  input, select, textarea { background: #0f1729; border: 1px solid #2a3a63; color: #e2e8f0; }
+  input:focus, select:focus, textarea:focus { outline: none; border-color: #f97316; }
+  .progress-bar { background: linear-gradient(90deg, #f97316, #ef4444); transition: width .4s ease; }
+  .tab-active { background: #1a2440; color: #fb923c; }
+  /* iOS safe area */
+  .safe-top { padding-top: env(safe-area-inset-top); }
+  .safe-bottom { padding-bottom: calc(env(safe-area-inset-bottom) + 1rem); }
+  /* Remove number input spinners */
+  input[type=number]::-webkit-outer-spin-button, input[type=number]::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+  input[type=number] { -moz-appearance: textfield; }
+  .spinner { border: 2px solid rgba(255,255,255,.15); border-top-color: #f97316; border-radius: 50%; width: 20px; height: 20px; animation: spin 1s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+</style>
+</head>
+<body class="text-slate-100 min-h-screen">
+
+<!-- AUTH SCREEN -->
+<div id="authScreen" class="hidden min-h-screen flex flex-col items-center justify-center p-6 safe-top safe-bottom">
+  <div class="card p-6 w-full max-w-sm">
+    <div class="text-center mb-6">
+      <div class="text-5xl mb-2">🔥</div>
+      <h1 class="text-2xl font-bold">Diyet Takip</h1>
+      <p class="text-sm text-slate-400 mt-1">Yağ yakım programı</p>
+    </div>
+    <div class="flex gap-2 mb-4 p-1 rounded-lg bg-slate-900/50">
+      <button id="tabLogin" class="flex-1 py-2 rounded-md text-sm font-medium tab-active">Giriş</button>
+      <button id="tabSignup" class="flex-1 py-2 rounded-md text-sm font-medium text-slate-400">Kayıt</button>
+    </div>
+    <form id="authForm" class="space-y-3">
+      <input id="authEmail" type="email" placeholder="E-posta" required class="w-full p-3 rounded-lg" autocomplete="email" />
+      <input id="authPassword" type="password" placeholder="Şifre (min 6 karakter)" required minlength="6" class="w-full p-3 rounded-lg" autocomplete="current-password" />
+      <button type="submit" id="authSubmit" class="btn-primary w-full py-3 rounded-lg font-semibold">Giriş Yap</button>
+    </form>
+    <p id="authMessage" class="text-sm text-center mt-3"></p>
+  </div>
+</div>
+
+<!-- SETUP SCREEN -->
+<div id="setupScreen" class="hidden min-h-screen flex flex-col items-center justify-center p-6 safe-top safe-bottom">
+  <div class="card p-6 w-full max-w-sm">
+    <h2 class="text-xl font-bold mb-2">Plan Ayarları</h2>
+    <p class="text-sm text-slate-400 mb-5">Başlangıç bilgilerini gir, plan otomatik hesaplanacak.</p>
+    <form id="setupForm" class="space-y-3">
+      <div>
+        <label class="text-xs text-slate-400">Plan Başlangıç Tarihi</label>
+        <input id="setupStartDate" type="date" required class="w-full p-3 rounded-lg mt-1" />
+      </div>
+      <div>
+        <label class="text-xs text-slate-400">Başlangıç Kilo (kg)</label>
+        <input id="setupStartWeight" type="number" step="0.1" value="110" required class="w-full p-3 rounded-lg mt-1" />
+      </div>
+      <div>
+        <label class="text-xs text-slate-400">Hedef Kilo (kg)</label>
+        <input id="setupTargetWeight" type="number" step="0.1" value="85" required class="w-full p-3 rounded-lg mt-1" />
+      </div>
+      <button type="submit" class="btn-primary w-full py-3 rounded-lg font-semibold">Başla</button>
+    </form>
+  </div>
+</div>
+
+<!-- MAIN APP -->
+<div id="app" class="hidden safe-top safe-bottom">
+  <!-- Header -->
+  <header class="sticky top-0 z-20 bg-[#0b1220]/95 backdrop-blur border-b border-slate-800">
+    <div class="max-w-2xl mx-auto px-4 py-3 flex items-center justify-between">
+      <div>
+        <div class="text-xs text-slate-400">Hafta <span id="currentWeek">-</span></div>
+        <div class="font-semibold text-sm" id="currentPhase">-</div>
+      </div>
+      <div class="flex items-center gap-2">
+        <button id="btnSettings" class="p-2 rounded-lg chip" aria-label="Ayarlar">⚙️</button>
+        <button id="btnLogout" class="p-2 rounded-lg chip text-sm" aria-label="Çıkış">Çıkış</button>
+      </div>
+    </div>
+    <!-- Tabs -->
+    <nav class="max-w-2xl mx-auto px-4 pb-2 flex gap-1">
+      <button data-tab="today" class="tab-btn flex-1 py-2 text-sm font-medium rounded-lg tab-active">Bugün</button>
+      <button data-tab="chart" class="tab-btn flex-1 py-2 text-sm font-medium rounded-lg text-slate-400">Grafik</button>
+      <button data-tab="history" class="tab-btn flex-1 py-2 text-sm font-medium rounded-lg text-slate-400">Geçmiş</button>
+    </nav>
+  </header>
+
+  <main class="max-w-2xl mx-auto px-4 pb-24 pt-4 space-y-4">
+
+    <!-- TAB: TODAY -->
+    <section data-panel="today" class="space-y-4">
+      <!-- Progress Card -->
+      <div class="card p-4">
+        <div class="flex items-baseline justify-between mb-2">
+          <div>
+            <div class="text-xs text-slate-400">Mevcut</div>
+            <div class="text-2xl font-bold"><span id="progCurrent">-</span> <span class="text-sm text-slate-400">kg</span></div>
+          </div>
+          <div class="text-right">
+            <div class="text-xs text-slate-400">Hedef</div>
+            <div class="text-lg font-semibold"><span id="progTarget">-</span> kg</div>
+          </div>
+        </div>
+        <div class="h-2 rounded-full bg-slate-800 overflow-hidden">
+          <div id="progBar" class="progress-bar h-full" style="width:0%"></div>
+        </div>
+        <div class="mt-2 flex justify-between text-xs text-slate-400">
+          <span>Toplam: <span id="progTotalLost" class="text-slate-200">0</span> kg kayıp</span>
+          <span><span id="progPercent">0</span>%</span>
+        </div>
+      </div>
+
+      <!-- Today log -->
+      <div class="card p-4">
+        <div class="flex items-center justify-between mb-3">
+          <h3 class="font-semibold">Bugün (<span id="todayDate">-</span>)</h3>
+          <span id="saveStatus" class="text-xs text-slate-400"></span>
+        </div>
+
+        <div class="grid grid-cols-2 gap-3">
+          <label class="block">
+            <span class="text-xs text-slate-400">Kilo (kg)</span>
+            <input id="fWeight" type="number" step="0.1" inputmode="decimal" class="w-full p-3 rounded-lg mt-1" />
+          </label>
+          <label class="block">
+            <span class="text-xs text-slate-400">Adım</span>
+            <input id="fSteps" type="number" inputmode="numeric" class="w-full p-3 rounded-lg mt-1" />
+          </label>
+          <label class="block col-span-2">
+            <span class="text-xs text-slate-400">Kalori <span id="fCaloriesTarget" class="text-slate-500"></span></span>
+            <input id="fCalories" type="number" inputmode="numeric" class="w-full p-3 rounded-lg mt-1" />
+          </label>
+          <label class="block">
+            <span class="text-xs text-slate-400">Protein (g)</span>
+            <input id="fProtein" type="number" step="0.1" inputmode="decimal" class="w-full p-3 rounded-lg mt-1" />
+          </label>
+          <label class="block">
+            <span class="text-xs text-slate-400">Karbonhidrat (g)</span>
+            <input id="fCarb" type="number" step="0.1" inputmode="decimal" class="w-full p-3 rounded-lg mt-1" />
+          </label>
+          <label class="block col-span-2">
+            <span class="text-xs text-slate-400">Yağ (g)</span>
+            <input id="fFat" type="number" step="0.1" inputmode="decimal" class="w-full p-3 rounded-lg mt-1" />
+          </label>
+        </div>
+
+        <!-- Water -->
+        <div class="mt-4">
+          <div class="flex items-center justify-between mb-2">
+            <span class="text-xs text-slate-400">Su (bardak, 1 bardak ≈ 250ml) — Hedef: 12-16</span>
+            <span class="text-sm font-semibold"><span id="waterCount">0</span>/16</span>
+          </div>
+          <div class="flex gap-2 items-center">
+            <button id="waterMinus" class="chip rounded-lg w-10 h-10 text-lg">−</button>
+            <div id="waterGlasses" class="flex-1 grid grid-cols-8 gap-1"></div>
+            <button id="waterPlus" class="chip rounded-lg w-10 h-10 text-lg">+</button>
+          </div>
+        </div>
+
+        <!-- Core -->
+        <div class="mt-4 flex items-center justify-between">
+          <div>
+            <div class="text-sm font-medium">Core egzersizi</div>
+            <div class="text-xs text-slate-400">Hanging leg raise • Cable crunch • Ab wheel</div>
+          </div>
+          <label class="inline-flex items-center cursor-pointer">
+            <input id="fCore" type="checkbox" class="sr-only peer">
+            <div class="w-12 h-7 bg-slate-700 peer-checked:bg-orange-500 rounded-full relative transition">
+              <div class="absolute top-0.5 left-0.5 bg-white w-6 h-6 rounded-full transition peer-checked:translate-x-5"></div>
+            </div>
+          </label>
+        </div>
+
+        <!-- Notes -->
+        <label class="block mt-4">
+          <span class="text-xs text-slate-400">Not</span>
+          <textarea id="fNotes" rows="2" class="w-full p-3 rounded-lg mt-1 resize-none" placeholder="Nasıl hissediyorsun? (opsiyonel)"></textarea>
+        </label>
+
+        <button id="btnSave" class="btn-primary w-full py-3 rounded-lg font-semibold mt-4">Kaydet</button>
+      </div>
+
+      <!-- Today stats preview -->
+      <div class="grid grid-cols-3 gap-3">
+        <div class="card p-3 text-center">
+          <div class="text-xs text-slate-400">Haftalık Ort.</div>
+          <div class="text-lg font-bold mt-1"><span id="statWeekAvg">-</span> <span class="text-xs text-slate-400">kg</span></div>
+        </div>
+        <div class="card p-3 text-center">
+          <div class="text-xs text-slate-400">Bu Hafta</div>
+          <div class="text-lg font-bold mt-1"><span id="statWeekDelta">-</span> <span class="text-xs text-slate-400">kg</span></div>
+        </div>
+        <div class="card p-3 text-center">
+          <div class="text-xs text-slate-400">Kalan</div>
+          <div class="text-lg font-bold mt-1"><span id="statRemaining">-</span> <span class="text-xs text-slate-400">kg</span></div>
+        </div>
+      </div>
+
+      <div id="phaseTip" class="card p-3 text-sm text-slate-300"></div>
+    </section>
+
+    <!-- TAB: CHART -->
+    <section data-panel="chart" class="hidden space-y-4">
+      <div class="card p-4">
+        <h3 class="font-semibold mb-3">Kilo Grafiği</h3>
+        <div class="relative" style="height: 280px;">
+          <canvas id="weightChart"></canvas>
+        </div>
+        <div class="mt-3 flex items-center gap-4 text-xs text-slate-400">
+          <span class="inline-flex items-center gap-1"><span class="inline-block w-3 h-0.5 bg-orange-400"></span>Günlük</span>
+          <span class="inline-flex items-center gap-1"><span class="inline-block w-3 h-0.5 bg-sky-400"></span>7 günlük ort.</span>
+          <span class="inline-flex items-center gap-1"><span class="inline-block w-3 h-0.5 bg-emerald-500 border-b border-dashed"></span>Hedef</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB: HISTORY -->
+    <section data-panel="history" class="hidden space-y-4">
+      <div class="card p-4">
+        <h3 class="font-semibold mb-3">Haftalık Özet</h3>
+        <div id="weeklyTable" class="space-y-2 text-sm"></div>
+      </div>
+      <div class="card p-4">
+        <h3 class="font-semibold mb-3">Son Kayıtlar</h3>
+        <div id="recentList" class="space-y-2 text-sm"></div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<!-- SETTINGS MODAL -->
+<div id="settingsModal" class="hidden fixed inset-0 z-30 bg-black/70 flex items-end sm:items-center justify-center p-4">
+  <div class="card p-5 w-full max-w-sm">
+    <div class="flex items-center justify-between mb-4">
+      <h3 class="font-semibold">Ayarlar</h3>
+      <button id="closeSettings" class="chip rounded-lg w-8 h-8">✕</button>
+    </div>
+    <form id="settingsForm" class="space-y-3">
+      <label class="block">
+        <span class="text-xs text-slate-400">Plan Başlangıç Tarihi</span>
+        <input id="setStartDate" type="date" required class="w-full p-3 rounded-lg mt-1" />
+      </label>
+      <label class="block">
+        <span class="text-xs text-slate-400">Başlangıç Kilo (kg)</span>
+        <input id="setStartWeight" type="number" step="0.1" required class="w-full p-3 rounded-lg mt-1" />
+      </label>
+      <label class="block">
+        <span class="text-xs text-slate-400">Hedef Kilo (kg)</span>
+        <input id="setTargetWeight" type="number" step="0.1" required class="w-full p-3 rounded-lg mt-1" />
+      </label>
+      <button type="submit" class="btn-primary w-full py-3 rounded-lg font-semibold">Kaydet</button>
+    </form>
+  </div>
+</div>
+
+<!-- LOADING -->
+<div id="loading" class="fixed inset-0 z-50 bg-[#0b1220] flex items-center justify-center">
+  <div class="spinner"></div>
+</div>
+
+<script type="module">
+import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.4'
+
+const SUPABASE_URL = 'https://mhtcwjnirkdtukdcvuez.supabase.co'
+const SUPABASE_KEY = 'sb_publishable_pwVBYnQX-AjfMW-pIxtBiQ_czXpJ_Ib'
+const supabase = createClient(SUPABASE_URL, SUPABASE_KEY)
+
+const $ = (id) => document.getElementById(id)
+const todayISO = () => new Date().toISOString().slice(0, 10)
+const fmtDate = (iso) => {
+  const d = new Date(iso)
+  return d.toLocaleDateString('tr-TR', { day: '2-digit', month: 'short' })
+}
+
+// ---- Plan phases (from yag_yakim_plani.txt) ----
+function getPhase(startDate) {
+  const ms = Date.now() - new Date(startDate + 'T00:00:00').getTime()
+  const week = Math.max(1, Math.floor(ms / (7 * 86400000)) + 1)
+  let phase, cal, steps, tip
+  if (week <= 2) {
+    phase = 'Adaptasyon'; cal = 2100; steps = '8-10k'
+    tip = 'Adaptasyon fazı. Vücuduna zaman tanı, kalori 2100. Günlük tartı gürültü — haftalık ortalama izle.'
+  } else if (week <= 4) {
+    phase = 'Yağ Yakımı Başlangıcı'; cal = 2150; steps = '10k+'
+    tip = 'Yağ yakımı başlıyor. Adımı 10k+ tut. Core egzersizi haftada 3 gün.'
+  } else if (week <= 6) {
+    phase = 'Yavaşlama'; cal = 2150; steps = '10-12k'
+    tip = 'Yavaşlama başlayabilir. Sabırlı ol, haftalık ortalamaya bak.'
+  } else if (week === 7) {
+    phase = 'Plateau Kontrolü'; cal = 2100; steps = '10-12k'
+    tip = 'Plateau haftası. Sıra: (1) adım +3000, (2) kardiyo +10dk, (3) kalori -200, (4) diet break.'
+  } else if (week <= 10) {
+    phase = 'Orta Faz (Refeed)'; cal = 2100; steps = '10-12k'
+    tip = 'Refeed ekle. Haftada 1 gün karbı artır, hormonları koru.'
+  } else if (week <= 14) {
+    phase = 'Zor Faz'; cal = 1950; steps = '10-12k'
+    tip = 'Kalori 1900-2000. Aşırı kardiyo yapma, 1500 altına DÜŞME. Protein yüksek kalsın.'
+  } else if (week <= 18) {
+    phase = 'Son Faz (Carb Cycling)'; cal = 1900; steps = '12k+'
+    tip = 'Carb cycling. Antrenman günü yüksek karb, dinlenme günü düşük.'
+  } else {
+    phase = 'Plan Tamamlandı'; cal = 2200; steps = '10k+'
+    tip = 'Plan tamamlandı. Sürdürülebilir moda geç — hedef kilonu koru.'
+  }
+  return { week, phase, cal, steps, tip }
+}
+
+// ---- State ----
+let user = null
+let settings = null
+let logs = [] // all logs
+let currentLog = null // today's log
+let chart = null
+let saveTimer = null
+
+// ---- Auth ----
+let authMode = 'login'
+$('tabLogin').onclick = () => { authMode = 'login'; $('tabLogin').classList.add('tab-active'); $('tabLogin').classList.remove('text-slate-400'); $('tabSignup').classList.remove('tab-active'); $('tabSignup').classList.add('text-slate-400'); $('authSubmit').textContent = 'Giriş Yap' }
+$('tabSignup').onclick = () => { authMode = 'signup'; $('tabSignup').classList.add('tab-active'); $('tabSignup').classList.remove('text-slate-400'); $('tabLogin').classList.remove('tab-active'); $('tabLogin').classList.add('text-slate-400'); $('authSubmit').textContent = 'Kayıt Ol' }
+
+$('authForm').onsubmit = async (e) => {
+  e.preventDefault()
+  const email = $('authEmail').value.trim()
+  const password = $('authPassword').value
+  const msg = $('authMessage')
+  msg.textContent = ''
+  $('authSubmit').disabled = true
+  $('authSubmit').textContent = '...'
+  try {
+    if (authMode === 'signup') {
+      const { data, error } = await supabase.auth.signUp({ email, password })
+      if (error) throw error
+      if (data.session) {
+        msg.className = 'text-sm text-center mt-3 text-emerald-400'
+        msg.textContent = 'Kayıt başarılı, yönlendiriliyorsun...'
+      } else {
+        msg.className = 'text-sm text-center mt-3 text-amber-400'
+        msg.textContent = 'Mail kutunu kontrol et, doğrulama linkine tıkla.'
+      }
+    } else {
+      const { error } = await supabase.auth.signInWithPassword({ email, password })
+      if (error) throw error
+    }
+  } catch (err) {
+    msg.className = 'text-sm text-center mt-3 text-red-400'
+    msg.textContent = err.message || 'Hata oluştu'
+  } finally {
+    $('authSubmit').disabled = false
+    $('authSubmit').textContent = authMode === 'signup' ? 'Kayıt Ol' : 'Giriş Yap'
+  }
+}
+
+$('btnLogout').onclick = async () => {
+  await supabase.auth.signOut()
+  location.reload()
+}
+
+// ---- Setup ----
+$('setupStartDate').value = todayISO()
+$('setupForm').onsubmit = async (e) => {
+  e.preventDefault()
+  const payload = {
+    user_id: user.id,
+    start_date: $('setupStartDate').value,
+    start_weight: parseFloat($('setupStartWeight').value),
+    target_weight: parseFloat($('setupTargetWeight').value),
+    updated_at: new Date().toISOString()
+  }
+  const { error } = await supabase.from('user_settings').upsert(payload)
+  if (error) { alert('Hata: ' + error.message); return }
+  settings = payload
+  showApp()
+}
+
+// ---- Settings modal ----
+$('btnSettings').onclick = () => {
+  $('setStartDate').value = settings.start_date
+  $('setStartWeight').value = settings.start_weight
+  $('setTargetWeight').value = settings.target_weight
+  $('settingsModal').classList.remove('hidden')
+}
+$('closeSettings').onclick = () => $('settingsModal').classList.add('hidden')
+$('settingsForm').onsubmit = async (e) => {
+  e.preventDefault()
+  const payload = {
+    user_id: user.id,
+    start_date: $('setStartDate').value,
+    start_weight: parseFloat($('setStartWeight').value),
+    target_weight: parseFloat($('setTargetWeight').value),
+    updated_at: new Date().toISOString()
+  }
+  const { error } = await supabase.from('user_settings').upsert(payload)
+  if (error) { alert('Hata: ' + error.message); return }
+  settings = payload
+  $('settingsModal').classList.add('hidden')
+  renderAll()
+}
+
+// ---- Tabs ----
+document.querySelectorAll('.tab-btn').forEach(btn => {
+  btn.onclick = () => {
+    document.querySelectorAll('.tab-btn').forEach(b => { b.classList.remove('tab-active'); b.classList.add('text-slate-400') })
+    btn.classList.add('tab-active'); btn.classList.remove('text-slate-400')
+    const tab = btn.dataset.tab
+    document.querySelectorAll('[data-panel]').forEach(p => p.classList.toggle('hidden', p.dataset.panel !== tab))
+    if (tab === 'chart') renderChart()
+    if (tab === 'history') renderHistory()
+  }
+})
+
+// ---- Water glasses UI ----
+function renderWater(n) {
+  $('waterCount').textContent = n
+  const grid = $('waterGlasses')
+  grid.innerHTML = ''
+  for (let i = 0; i < 16; i++) {
+    const el = document.createElement('div')
+    el.className = 'h-8 rounded border transition ' + (i < n ? 'bg-sky-500 border-sky-400' : 'bg-slate-800/50 border-slate-700')
+    grid.appendChild(el)
+  }
+}
+$('waterMinus').onclick = () => {
+  const n = Math.max(0, (parseInt($('waterCount').textContent) || 0) - 1)
+  renderWater(n); scheduleSave()
+}
+$('waterPlus').onclick = () => {
+  const n = Math.min(30, (parseInt($('waterCount').textContent) || 0) + 1)
+  renderWater(n); scheduleSave()
+}
+
+// ---- Save ----
+function scheduleSave() {
+  clearTimeout(saveTimer)
+  $('saveStatus').textContent = '...'
+  saveTimer = setTimeout(saveToday, 800)
+}
+
+async function saveToday() {
+  const v = (id) => {
+    const el = $(id)
+    if (!el) return null
+    if (el.type === 'checkbox') return el.checked
+    if (el.value === '' || el.value == null) return null
+    if (el.type === 'number') return parseFloat(el.value)
+    return el.value
+  }
+  const payload = {
+    user_id: user.id,
+    log_date: todayISO(),
+    weight: v('fWeight'),
+    calories: v('fCalories') != null ? Math.round(v('fCalories')) : null,
+    protein: v('fProtein'),
+    carb: v('fCarb'),
+    fat: v('fFat'),
+    water_glasses: parseInt($('waterCount').textContent) || 0,
+    steps: v('fSteps') != null ? Math.round(v('fSteps')) : null,
+    core_done: v('fCore') || false,
+    notes: v('fNotes') || null,
+    updated_at: new Date().toISOString()
+  }
+  $('saveStatus').textContent = 'Kaydediliyor...'
+  const { data, error } = await supabase.from('daily_logs').upsert(payload, { onConflict: 'user_id,log_date' }).select().single()
+  if (error) {
+    $('saveStatus').innerHTML = '<span class="text-red-400">Hata</span>'
+    console.error(error)
+    return
+  }
+  // update cache
+  const idx = logs.findIndex(l => l.log_date === data.log_date)
+  if (idx >= 0) logs[idx] = data; else logs.unshift(data)
+  currentLog = data
+  $('saveStatus').innerHTML = '<span class="text-emerald-400">✓ Kaydedildi</span>'
+  renderDashboard()
+}
+
+$('btnSave').onclick = saveToday
+;['fWeight','fCalories','fProtein','fCarb','fFat','fSteps','fNotes'].forEach(id => {
+  $(id).addEventListener('change', scheduleSave)
+})
+$('fCore').addEventListener('change', scheduleSave)
+
+// ---- Render ----
+function renderAll() {
+  renderHeader()
+  renderToday()
+  renderDashboard()
+}
+
+function renderHeader() {
+  const p = getPhase(settings.start_date)
+  $('currentWeek').textContent = p.week
+  $('currentPhase').textContent = p.phase
+  $('fCaloriesTarget').textContent = `(hedef ~${p.cal})`
+  $('phaseTip').textContent = `💡 ${p.tip} (Adım hedefi: ${p.steps})`
+  $('todayDate').textContent = new Date().toLocaleDateString('tr-TR', { day: '2-digit', month: 'long', weekday: 'short' })
+}
+
+function renderToday() {
+  const t = logs.find(l => l.log_date === todayISO())
+  currentLog = t || null
+  $('fWeight').value = t?.weight ?? ''
+  $('fCalories').value = t?.calories ?? ''
+  $('fProtein').value = t?.protein ?? ''
+  $('fCarb').value = t?.carb ?? ''
+  $('fFat').value = t?.fat ?? ''
+  $('fSteps').value = t?.steps ?? ''
+  $('fNotes').value = t?.notes ?? ''
+  $('fCore').checked = !!t?.core_done
+  renderWater(t?.water_glasses ?? 0)
+}
+
+function renderDashboard() {
+  // Latest weight
+  const weighed = logs.filter(l => l.weight != null).sort((a, b) => b.log_date.localeCompare(a.log_date))
+  const current = weighed[0]?.weight ?? settings.start_weight
+  const start = settings.start_weight
+  const target = settings.target_weight
+  const totalLoss = Math.max(0, start - current)
+  const planLoss = Math.max(0.1, start - target)
+  const pct = Math.min(100, Math.max(0, (totalLoss / planLoss) * 100))
+  $('progCurrent').textContent = current.toFixed(1)
+  $('progTarget').textContent = target.toFixed(1)
+  $('progTotalLost').textContent = totalLoss.toFixed(1)
+  $('progPercent').textContent = pct.toFixed(0)
+  $('progBar').style.width = pct + '%'
+
+  // Week stats
+  const now = new Date(todayISO())
+  const sevenDaysAgo = new Date(now); sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 6)
+  const weekLogs = logs.filter(l => l.weight != null && new Date(l.log_date) >= sevenDaysAgo)
+  const weekAvg = weekLogs.length ? (weekLogs.reduce((s, l) => s + l.weight, 0) / weekLogs.length) : null
+  $('statWeekAvg').textContent = weekAvg != null ? weekAvg.toFixed(1) : '-'
+
+  // Delta vs previous 7 days avg
+  const prev14 = new Date(now); prev14.setDate(prev14.getDate() - 13)
+  const prevWeekLogs = logs.filter(l => l.weight != null && new Date(l.log_date) >= prev14 && new Date(l.log_date) < sevenDaysAgo)
+  const prevAvg = prevWeekLogs.length ? (prevWeekLogs.reduce((s, l) => s + l.weight, 0) / prevWeekLogs.length) : null
+  let delta = '-'
+  if (weekAvg != null && prevAvg != null) {
+    const d = weekAvg - prevAvg
+    delta = (d >= 0 ? '+' : '') + d.toFixed(1)
+  }
+  $('statWeekDelta').textContent = delta
+
+  $('statRemaining').textContent = Math.max(0, current - target).toFixed(1)
+}
+
+function renderChart() {
+  const ctx = $('weightChart').getContext('2d')
+  const weighed = logs.filter(l => l.weight != null).sort((a, b) => a.log_date.localeCompare(b.log_date))
+  const labels = weighed.map(l => fmtDate(l.log_date))
+  const data = weighed.map(l => l.weight)
+  // 7-day moving average
+  const ma = data.map((_, i) => {
+    const from = Math.max(0, i - 6)
+    const slice = data.slice(from, i + 1)
+    return slice.reduce((s, v) => s + v, 0) / slice.length
+  })
+  const targetLine = data.map(() => settings.target_weight)
+
+  if (chart) chart.destroy()
+  chart = new Chart(ctx, {
+    type: 'line',
+    data: {
+      labels,
+      datasets: [
+        { label: 'Günlük', data, borderColor: '#fb923c', backgroundColor: 'rgba(251,146,60,.1)', tension: .3, pointRadius: 3, pointBackgroundColor: '#fb923c' },
+        { label: '7 gün ort.', data: ma, borderColor: '#38bdf8', backgroundColor: 'transparent', tension: .3, pointRadius: 0, borderWidth: 2 },
+        { label: 'Hedef', data: targetLine, borderColor: '#10b981', borderDash: [6, 6], pointRadius: 0, borderWidth: 1.5 }
+      ]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { display: false } },
+      scales: {
+        x: { ticks: { color: '#94a3b8' }, grid: { color: 'rgba(148,163,184,0.08)' } },
+        y: { ticks: { color: '#94a3b8' }, grid: { color: 'rgba(148,163,184,0.08)' } }
+      }
+    }
+  })
+}
+
+function renderHistory() {
+  // Weekly averages
+  const byWeek = {}
+  logs.forEach(l => {
+    if (l.weight == null) return
+    const d = new Date(l.log_date)
+    const day = d.getDay() || 7 // Mon=1
+    const monday = new Date(d); monday.setDate(d.getDate() - day + 1)
+    const key = monday.toISOString().slice(0, 10)
+    byWeek[key] = byWeek[key] || []
+    byWeek[key].push(l.weight)
+  })
+  const weekKeys = Object.keys(byWeek).sort((a, b) => b.localeCompare(a))
+  const wt = $('weeklyTable')
+  if (!weekKeys.length) {
+    wt.innerHTML = '<p class="text-slate-500 text-sm">Henüz veri yok.</p>'
+  } else {
+    let prev = null
+    wt.innerHTML = weekKeys.map(k => {
+      const arr = byWeek[k]
+      const avg = arr.reduce((s, v) => s + v, 0) / arr.length
+      const delta = prev != null ? avg - prev : null
+      prev = avg
+      const deltaStr = delta != null ? `<span class="${delta < 0 ? 'text-emerald-400' : 'text-red-400'}">${delta >= 0 ? '+' : ''}${delta.toFixed(1)}kg</span>` : '<span class="text-slate-500">-</span>'
+      return `<div class="flex justify-between items-center py-1.5 border-b border-slate-800 last:border-0"><span class="text-slate-400">${fmtDate(k)} haftası</span><span><strong>${avg.toFixed(1)} kg</strong> <span class="text-xs ml-2">${deltaStr}</span></span></div>`
+    }).join('')
+  }
+
+  // Recent logs
+  const rl = $('recentList')
+  const recent = [...logs].sort((a, b) => b.log_date.localeCompare(a.log_date)).slice(0, 14)
+  if (!recent.length) {
+    rl.innerHTML = '<p class="text-slate-500 text-sm">Henüz veri yok.</p>'
+  } else {
+    rl.innerHTML = recent.map(l => {
+      const parts = []
+      if (l.weight != null) parts.push(`${l.weight}kg`)
+      if (l.calories != null) parts.push(`${l.calories}kcal`)
+      if (l.steps != null) parts.push(`${l.steps} adım`)
+      if (l.water_glasses) parts.push(`${l.water_glasses} bardak`)
+      if (l.core_done) parts.push('✓ core')
+      return `<div class="flex justify-between items-baseline py-1.5 border-b border-slate-800 last:border-0"><span class="text-slate-400">${fmtDate(l.log_date)}</span><span class="text-right text-slate-200">${parts.join(' • ') || '<span class="text-slate-500">boş</span>'}</span></div>`
+    }).join('')
+  }
+}
+
+// ---- Data load ----
+async function loadData() {
+  const [{ data: s, error: se }, { data: l, error: le }] = await Promise.all([
+    supabase.from('user_settings').select('*').eq('user_id', user.id).maybeSingle(),
+    supabase.from('daily_logs').select('*').eq('user_id', user.id).order('log_date', { ascending: false })
+  ])
+  if (se && se.code !== 'PGRST116') { alert('Ayar okuma hatası: ' + se.message); return false }
+  if (le) { alert('Log okuma hatası: ' + le.message); return false }
+  settings = s
+  logs = l || []
+  return true
+}
+
+function showAuth() {
+  $('loading').classList.add('hidden')
+  $('authScreen').classList.remove('hidden')
+  $('setupScreen').classList.add('hidden')
+  $('app').classList.add('hidden')
+}
+function showSetup() {
+  $('loading').classList.add('hidden')
+  $('authScreen').classList.add('hidden')
+  $('setupScreen').classList.remove('hidden')
+  $('app').classList.add('hidden')
+}
+function showApp() {
+  $('loading').classList.add('hidden')
+  $('authScreen').classList.add('hidden')
+  $('setupScreen').classList.add('hidden')
+  $('app').classList.remove('hidden')
+  renderAll()
+}
+
+async function init() {
+  const { data: { session } } = await supabase.auth.getSession()
+  if (!session) { showAuth(); return }
+  user = session.user
+  const ok = await loadData()
+  if (!ok) return
+  if (!settings) { showSetup(); return }
+  showApp()
+}
+
+supabase.auth.onAuthStateChange((event, session) => {
+  if (event === 'SIGNED_IN' && session) {
+    user = session.user
+    ;(async () => {
+      const ok = await loadData()
+      if (!ok) return
+      if (!settings) showSetup(); else showApp()
+    })()
+  }
+  if (event === 'SIGNED_OUT') {
+    user = null; settings = null; logs = []
+    showAuth()
+  }
+})
+
+init()
+</script>
+</body>
+</html>
